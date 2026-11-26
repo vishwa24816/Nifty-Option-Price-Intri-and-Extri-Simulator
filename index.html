@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Nifty Option Price Simulator — Black-Scholes</title>
+<style>
+  :root {
+    --bg:#0b0e11; --panel:#181a20; --panel2:#1e2329; --border:#2b3139;
+    --text:#eaecef; --muted:#848e9c; --green:#0ecb81; --red:#f6465d;
+    --accent:#f0b90b; --blue:#2f80ed; --orange:#ff9f43; --purple:#a569bd;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:13px;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;gap:16px;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--border);flex:0 0 auto;flex-wrap:wrap}
+  h1{font-size:16px;margin:0;color:var(--accent);font-weight:700}
+  .sub{color:var(--muted);font-size:11px}
+  .mode-toggle{display:flex;gap:0;border:1px solid var(--border);border-radius:5px;overflow:hidden;flex:0 0 auto}
+  header .mode-toggle{margin-left:auto}
+  .mode-toggle button{background:var(--panel2);border:0;color:var(--muted);padding:6px 12px;font-size:11px;cursor:pointer}
+  .mode-toggle button+button{border-left:1px solid var(--border)}
+  .mode-toggle button.active{background:var(--accent);color:#0b0e11;font-weight:700}
+  body.chain-mode .chart-wrap{display:none}
+  body.chain-mode .table-wrap{height:auto;flex:1;min-height:0;border-top:0}
+  body.graph-mode .table-wrap{display:none}
+  body.graph-mode .chart-wrap{flex:1}
+  .controls{display:flex;flex-wrap:wrap;gap:14px;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--border);flex:0 0 auto}
+  .ctrl{display:flex;flex-direction:column;gap:4px;min-width:170px}
+  .ctrl label{color:var(--muted);font-size:11px;display:flex;justify-content:space-between;gap:8px}
+  .ctrl label b{color:var(--text);font-variant-numeric:tabular-nums;font-weight:600}
+  input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer}
+  .num{width:70px;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:4px;padding:4px 6px;font-size:12px;font-variant-numeric:tabular-nums}
+  .main{flex:1;display:flex;flex-direction:column;min-height:0}
+  .chart-wrap{flex:1;min-height:220px;position:relative;background:var(--bg)}
+  canvas{width:100%;height:100%;display:block}
+  .legend{position:absolute;top:8px;left:12px;display:flex;gap:14px;font-size:11px;background:rgba(11,14,17,.8);padding:6px 10px;border:1px solid var(--border);border-radius:4px;flex-wrap:wrap}
+  .legend span{display:flex;align-items:center;gap:5px;color:var(--muted)}
+  .legend i{width:12px;height:3px;display:inline-block;border-radius:2px}
+  .tooltip{position:absolute;pointer-events:none;background:var(--panel2);border:1px solid var(--border);border-radius:5px;padding:8px 10px;font-size:11px;line-height:1.5;display:none;z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+  .tooltip b{color:var(--accent)}
+  .table-wrap{height:240px;flex:0 0 auto;overflow:auto;border-top:1px solid var(--border);background:var(--panel)}
+  table{border-collapse:collapse;width:100%;font-size:11px;font-variant-numeric:tabular-nums}
+  th,td{padding:5px 9px;text-align:right;border-bottom:1px solid #22272e;white-space:nowrap}
+  th{position:sticky;top:0;background:var(--panel2);color:var(--muted);font-weight:600;z-index:1;cursor:pointer;user-select:none}
+  th:first-child,td:first-child{text-align:left}
+  tr:hover td{background:#20262e}
+  tr.atm td{background:rgba(240,185,11,.10)}
+  .ce{color:var(--green)} .pe{color:var(--red)}
+  .dim{color:var(--muted)}
+  /* ---------- tablets ---------- */
+  @media(max-width:1024px){
+    header{padding:10px 12px;gap:10px}
+    .sub{font-size:10px}
+    .controls{padding:10px 12px;gap:10px}
+    .ctrl{min-width:150px}
+    .legend{font-size:10px;gap:10px}
+  }
+
+  /* ---------- phones ---------- */
+  @media(max-width:600px){
+    header{padding:8px 10px;gap:6px 10px}
+    h1{font-size:14px;flex:1 1 auto}
+    .sub{display:none}
+    header .mode-toggle{margin-left:0;order:3;width:100%}
+    header .mode-toggle button{flex:1;padding:7px 6px;font-size:11px}
+    .controls{padding:8px 10px;gap:8px;max-height:34vh;overflow-y:auto}
+    .ctrl{min-width:calc(50% - 8px);flex:1 1 45%}
+    .ctrl label{font-size:10px}
+    .ctrl label b{font-size:11px}
+    .legend{max-width:calc(100% - 20px);font-size:9px;padding:5px 7px;gap:6px}
+    .legend .dim{display:none}
+    .table-wrap{height:180px}
+    th,td{padding:4px 7px;font-size:10px}
+    .tooltip{max-width:calc(100vw - 20px)}
+    canvas{touch-action:none}
+  }
+  @media(max-width:380px){
+    .ctrl{min-width:100%;flex:1 1 100%}
+    .controls{max-height:30vh}
+  }
+</style>
+</head>
+<body class="graph-mode">
+<header>
+  <h1>Nifty Option Price Simulator</h1>
+  <span class="sub">Black-Scholes-Merton · Spot 24,000 · 71 strikes 22,250–25,750 (50 pt) · CE ITM below spot · PE ITM above spot · 1 ATM</span>
+  <div class="mode-toggle" id="modeToggle">
+    <button data-mode="chain">Chain Mode</button>
+    <button data-mode="graph" class="active">Graph Mode</button>
+  </div>
+</header>
+
+<div class="controls">
+  <div class="ctrl"><label>ATM IV <b id="ivVal">18.0%</b></label><input type="range" id="iv" min="5" max="80" step="0.5" value="18"></div>
+  <div class="ctrl"><label>IV Smile (per 1000 pts from ATM) <b id="skewVal">0.0%</b></label><input type="range" id="skew" min="0" max="6" step="0.1" value="0"></div>
+  <div class="ctrl"><label>Days to Expiry <b id="dVal">0 days</b></label><input type="range" id="dteD" min="0" max="60" step="1" value="0"></div>
+  <div class="ctrl"><label>Intraday time (09:30–15:30) <b id="tVal">09:30</b></label><input type="range" id="dteT" min="0" max="360" step="30" value="0"></div>
+  <div class="ctrl"><label>Risk-free rate r <b id="rVal">6.0%</b></label><input type="range" id="r" min="0" max="20" step="0.1" value="6"></div>
+  <div class="ctrl"><label>Dividend yield q <b id="qVal">0.0%</b></label><input type="range" id="q" min="0" max="10" step="0.1" value="0"></div>
+  <div class="ctrl"><label>Strikes each side of ATM <b id="snVal">35</b></label><input type="range" id="strikeN" min="5" max="35" step="1" value="35"></div>
+  <div class="ctrl"><label>Value display</label><div class="mode-toggle" id="valueToggle">
+    <button data-vm="both" class="active">Intr + Extr</button><button data-vm="extr">Extrinsic only</button>
+  </div></div>
+</div>
+
+<div class="main">
+  <div class="chart-wrap" id="chartWrap">
+    <canvas id="chart"></canvas>
+    <div class="legend">
+      <span><i style="background:var(--green)"></i>CE Intrinsic</span>
+      <span><i style="background:#7bedc0"></i>CE Extrinsic</span>
+      <span><i style="background:var(--red)"></i>PE Intrinsic</span>
+      <span><i style="background:#ff9aab"></i>PE Extrinsic</span>
+      <span class="dim">Intrinsic (solid) + extrinsic (light) = price · CE ITM below spot, PE ITM above spot</span>
+    </div>
+    <div class="tooltip" id="tooltip"></div>
+  </div>
+  <div class="table-wrap">
+    <table id="tbl">
+      <thead><tr>
+        <th data-k="strike">Strike</th><th data-k="iv">IV</th>
+        <th data-k="ce">CE Price</th><th data-k="ceIntr">CE Intr</th><th data-k="ceExt">CE Extr</th>
+        <th data-k="ceDelta">CE Δ</th><th data-k="ceGamma">Γ</th><th data-k="ceTheta">CE Θ</th><th data-k="ceVega">Vega</th>
+        <th data-k="pe">PE Price</th><th data-k="peIntr">PE Intr</th><th data-k="peExt">PE Extr</th>
+        <th data-k="peDelta">PE Δ</th><th data-k="peGamma">Γ</th><th data-k="peTheta">PE Θ</th><th data-k="peVega">Vega</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const S = 24000, N = 35, STEP = 50, ATM = 24000;
+
+  // --- math: erf approximation (Abramowitz & Stegun 7.1.26) ---
+  function erf(x) {
+    const sign = x < 0 ? -1 : 1; x = Math.abs(x);
+    const t = 1 / (1 + 0.3275911 * x);
+    const y = 1 - (((((1.061405429*t - 1.453152027)*t) + 1.421413741)*t - 0.284496736)*t + 0.254829592)*t*Math.exp(-x*x);
+    return sign * y;
+  }
+  const cdf = x => 0.5 * (1 + erf(x / Math.SQRT2));
+  const pdf = x => Math.exp(-0.5*x*x) / Math.sqrt(2*Math.PI);
+
+  // Black-Scholes-Merton with continuous dividend yield q
+  function bsm(S, K, T, r, q, sigma, isCall) {
+    if (T <= 0 || sigma <= 0) {
+      const intrinsic = Math.max(0, isCall ? S*Math.exp(-q*T) - K*Math.exp(-r*T) : K*Math.exp(-r*T) - S*Math.exp(-q*T));
+      return { price: intrinsic, intrinsic, extrinsic: 0, delta: isCall ? (S>K?1:0) : (S<K?-1:0), gamma: 0, theta: 0, vega: 0 };
+    }
+    const sq = Math.sqrt(T), d1 = (Math.log(S/K) + (r - q + 0.5*sigma*sigma)*T) / (sigma*sq), d2 = d1 - sigma*sq;
+    const dfq = Math.exp(-q*T), dfr = Math.exp(-r*T);
+    const price = isCall ? S*dfq*cdf(d1) - K*dfr*cdf(d2) : K*dfr*cdf(-d2) - S*dfq*cdf(-d1);
+    // discounted intrinsic (PV of payoff) so extrinsic = price - intrinsic stays true time value
+    const intrinsic = Math.max(0, isCall ? S*dfq - K*dfr : K*dfr - S*dfq);
+    const delta = isCall ? dfq*cdf(d1) : -dfq*cdf(-d1);
+    const gamma = dfq*pdf(d1) / (S*sigma*sq);
+    const vega = S*dfq*pdf(d1)*sq / 100; // per 1% IV
+    const theta = (isCall
+      ? -(S*dfq*pdf(d1)*sigma)/(2*sq) - r*K*dfr*cdf(d2) + q*S*dfq*cdf(d1)
+      : -(S*dfq*pdf(d1)*sigma)/(2*sq) + r*K*dfr*cdf(-d2) - q*S*dfq*cdf(-d1)) / 365; // per day
+    return { price, intrinsic, extrinsic: Math.max(0, price - intrinsic), delta, gamma, theta, vega };
+  }
+
+  let rows = [], sortKey = "strike", sortDir = 1;
+
+  function compute() {
+    const atmIv = +$("iv").value / 100;
+    const skew = +$("skew").value / 100; // per 1000 points
+    const days = +$("dteD").value, mins = +$("dteT").value; // mins elapsed since 09:30
+    const clockMins = 9*60 + 30 + mins; // 570 → 930 (15:30)
+    const T = (days * 24*60 + clockMins) / (365*24*60);
+    const r = +$("r").value/100, q = +$("q").value/100;
+
+    rows = [];
+    for (let i = -N; i <= N; i++) {
+      const K = ATM + i*STEP;
+      const iv = Math.max(0.005, atmIv + skew * (Math.abs(K-ATM)/1000)); // smile: min at ATM, rises both sides
+      const ce = bsm(S,K,T,r,q,iv,true), pe = bsm(S,K,T,r,q,iv,false);
+      // CE ITM when spot > strike (K < S); PE ITM when spot < strike (K > S)
+      rows.push({ strike:K, iv, ce, pe, ceItm: K < S, peItm: K > S, atm: i===0 });
+    }
+    $("ivVal").textContent = (atmIv*100).toFixed(1)+"%";
+    $("skewVal").textContent = (+$("skew").value).toFixed(1)+"%";
+    $("dVal").textContent = days + (days===1?" day":" days");
+    const hh = Math.floor(clockMins/60), mm = clockMins%60;
+    $("tVal").textContent = String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0");
+    $("rVal").textContent = (+$("r").value).toFixed(1)+"%";
+    $("qVal").textContent = (+$("q").value).toFixed(1)+"%";
+    $("snVal").textContent = $("strikeN").value;
+    $("tVal").title = "T = " + T.toFixed(6) + " years";
+    renderTable(); drawChart();
+  }
+
+  function renderTable() {
+    const f = (v,d=2) => Number(v).toFixed(d);
+    const sorted = [...rows].sort((a,b) => {
+      let x=a[sortKey], y=b[sortKey];
+      if (typeof x === "object") { x = x.price; y = y.price; }
+      return (x-y)*sortDir;
+    });
+    $("tbody").innerHTML = sorted.map(r => `<tr class="${r.atm?'atm':''}">
+      <td>${r.strike}${r.atm?' <span class="dim">(ATM)</span>':''}</td><td>${(r.iv*100).toFixed(1)}%</td>
+      <td class="ce">${f(r.ce.price)}</td><td class="ce">${f(r.ce.intrinsic)}</td><td class="dim">${f(r.ce.extrinsic)}</td>
+      <td>${f(r.ce.delta)}</td><td>${f(r.ce.gamma,4)}</td><td>${f(r.ce.theta)}</td><td>${f(r.ce.vega)}</td>
+      <td class="pe">${f(r.pe.price)}</td><td class="pe">${f(r.pe.intrinsic)}</td><td class="dim">${f(r.pe.extrinsic)}</td>
+      <td>${f(r.pe.delta)}</td><td>${f(r.pe.gamma,4)}</td><td>${f(r.pe.theta)}</td><td>${f(r.pe.vega)}</td>
+    </tr>`).join("");
+  }
+
+  document.querySelectorAll("th[data-k]").forEach(th => th.addEventListener("click", () => {
+    const k = th.dataset.k;
+    if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = 1; }
+    renderTable();
+  }));
+
+  const chart = $("chart"), ctx = chart.getContext("2d");
+  let geo = null, hoverStrike = null;
+  const fmt = (v,d=0) => Number(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+
+  function drawChart() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = chart.clientWidth, h = chart.clientHeight;
+    chart.width = w*dpr; chart.height = h*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,w,h);
+    if (!rows.length) return;
+
+    const n = +$("strikeN").value; // strikes each side of ATM shown on graph
+    const lo = ATM-n*STEP, hi = ATM+n*STEP;
+    const narrow = w < 600;
+    const padL = narrow ? 40 : 58, padR = narrow ? 10 : 20, padT = narrow ? 34 : 42, padB = narrow ? 26 : 34;
+    const fs = narrow ? 9 : 10;
+    const pw = w-padL-padR, ph = h-padT-padB;
+    // stacked: CE = intrinsic + extrinsic (above zero); PE = -(intrinsic + extrinsic) (below zero)
+    const extrOnly = document.querySelector('#valueToggle button.active').dataset.vm === 'extr';
+    let maxV = 1;
+    rows.forEach(r => {
+      if (r.strike < lo || r.strike > hi) return;
+      const v1 = extrOnly ? r.ce.extrinsic : r.ce.intrinsic+r.ce.extrinsic;
+      const v2 = extrOnly ? r.pe.extrinsic : r.pe.intrinsic+r.pe.extrinsic;
+      maxV = Math.max(maxV, v1, v2);
+    });
+    maxV *= 1.12;
+    const x = k => padL + (k - lo) / (2*n*STEP) * pw;
+    const y = v => padT + ph/2 - (v/maxV)*(ph/2);
+
+    // grid — labels are absolute prices (CE above, PE below shown as positive magnitude)
+    ctx.strokeStyle="#2b3139"; ctx.fillStyle="#848e9c"; ctx.font=`${fs}px sans-serif`; ctx.textAlign="right";
+    for (let i=-4;i<=4;i++) {
+      const val = maxV*i/4, gy = y(val);
+      ctx.beginPath(); ctx.moveTo(padL,gy); ctx.lineTo(padL+pw,gy); ctx.stroke();
+      ctx.fillStyle = i < 0 ? "#f6465d" : (i > 0 ? "#0ecb81" : "#848e9c");
+      ctx.fillText(fmt(Math.abs(val),0), padL-6, gy+3);
+    }
+    ctx.fillStyle="#848e9c";
+    // axes labels — ticks adapt to visible range
+    ctx.textAlign="center";
+    const tickStep = narrow ? (n <= 10 ? 3 : (n <= 20 ? 6 : 12)) : (n <= 10 ? 2 : (n <= 20 ? 5 : 10));
+    for (let i=-n;i<=n;i+=tickStep) {
+      const k = ATM+i*STEP;
+      ctx.fillText(fmt(k), x(k), h-12);
+    }
+    // ATM / spot line
+    ctx.strokeStyle="#f0b90b"; ctx.lineWidth=1; ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(x(ATM),padT); ctx.lineTo(x(ATM),padT+ph); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle="#f0b90b"; ctx.textAlign="center"; ctx.fillText("ATM 24000", x(ATM), padT-6);
+    ctx.strokeStyle="#3a4049"; ctx.beginPath(); ctx.moveTo(padL,y(0)); ctx.lineTo(padL+pw,y(0)); ctx.stroke();
+
+    // crosshair at touched/hovered strike
+    if (hoverStrike !== null && hoverStrike >= lo && hoverStrike <= hi) {
+      const hx = x(hoverStrike);
+      ctx.strokeStyle="rgba(240,185,11,.85)"; ctx.lineWidth=1; ctx.setLineDash([3,3]);
+      ctx.beginPath(); ctx.moveTo(hx,padT); ctx.lineTo(hx,padT+ph); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle="#f0b90b"; ctx.textAlign="center"; ctx.font=`bold ${fs+1}px sans-serif`;
+      ctx.fillText("Strike "+fmt(hoverStrike), hx, padT-6);
+    }
+
+    // draw stacked areas: intrinsic (solid) + extrinsic (light) = option price, or extrinsic only
+    const vr = rows.filter(r => r.strike >= lo && r.strike <= hi);
+    const draw = (getI,getE,sign,fill1,fill2,line1,line2) => {
+      if (!vr.length) return;
+      if (extrOnly) {
+        const outer = vr.map(r=>({x:x(r.strike),y:y(sign*getE(r))}));
+        ctx.beginPath(); ctx.moveTo(outer[0].x,outer[0].y); outer.forEach(p=>ctx.lineTo(p.x,p.y));
+        for(let i=vr.length-1;i>=0;i--) ctx.lineTo(x(vr[i].strike),y(0));
+        ctx.closePath(); ctx.fillStyle=fill2; ctx.fill();
+        ctx.strokeStyle=line2; ctx.lineWidth=1.5;
+        ctx.beginPath(); outer.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.stroke();
+        return;
+      }
+      const outer = vr.map(r=>({x:x(r.strike),y:y(sign*(getI(r)+getE(r)))}));
+      const inner = vr.map(r=>({x:x(r.strike),y:y(sign*getI(r))}));
+      ctx.beginPath(); ctx.moveTo(outer[0].x,outer[0].y); outer.forEach(p=>ctx.lineTo(p.x,p.y));
+      for(let i=inner.length-1;i>=0;i--) ctx.lineTo(inner[i].x,inner[i].y);
+      ctx.closePath(); ctx.fillStyle=fill2; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(inner[0].x,inner[0].y); inner.forEach(p=>ctx.lineTo(p.x,p.y));
+      for(let i=vr.length-1;i>=0;i--) ctx.lineTo(x(vr[i].strike),y(0));
+      ctx.closePath(); ctx.fillStyle=fill1; ctx.fill();
+      ctx.strokeStyle=line1; ctx.lineWidth=1.5;
+      ctx.beginPath(); outer.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.stroke();
+      ctx.strokeStyle=line2; ctx.lineWidth=1;
+      ctx.beginPath(); inner.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.stroke();
+    };
+    draw(r=>r.ce.intrinsic, r=>r.ce.extrinsic, 1, "rgba(14,203,129,.75)","rgba(125,237,192,.32)","#0ecb81","#7bedc0");
+    draw(r=>r.pe.intrinsic, r=>r.pe.extrinsic, -1, "rgba(246,70,93,.75)","rgba(255,154,171,.32)","#f6465d","#ff9aab");
+
+    geo = { padL, padT, pw, ph, x, y, maxV, n };
+  }
+
+  // touch/hover crosshair + full strike detail card
+  function showStrikeCard(clientX, clientY) {
+    if (!geo) return;
+    const r = chart.getBoundingClientRect(), px = clientX-r.left;
+    const k = Math.round((ATM - geo.n*STEP + ((px-geo.padL)/geo.pw)*(2*geo.n*STEP))/STEP)*STEP;
+    const row = rows.find(r=>r.strike===k);
+    const tip = $("tooltip");
+    if (!row || px < geo.padL || px > geo.padL+geo.pw) { hideStrikeCard(); return; }
+    if (hoverStrike !== k) { hoverStrike = k; drawChart(); }
+    const c = row.ce, p = row.pe;
+    const rc = (v,d=2)=>v.toFixed(d);
+    tip.innerHTML = `<div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:4px">Strike ${row.strike} <span class="dim" style="font-weight:400">· IV ${(row.iv*100).toFixed(1)}%${row.atm?' · ATM':''}</span></div>`+
+      `<table style="border-collapse:collapse;width:100%;font-size:10px;font-variant-numeric:tabular-nums">`+
+      `<tr style="color:var(--muted)"><th></th><th style="color:var(--green)">CE</th><th style="color:var(--red)">PE</th></tr>`+
+      `<tr><td style="color:var(--muted)">Price</td><td class="ce">${rc(c.price)}</td><td class="pe">${rc(p.price)}</td></tr>`+
+      `<tr><td style="color:var(--muted)">Intrinsic</td><td class="ce">${rc(c.intrinsic)}</td><td class="pe">${rc(p.intrinsic)}</td></tr>`+
+      `<tr><td style="color:var(--muted)">Extrinsic</td><td>${rc(c.extrinsic)}</td><td>${rc(p.extrinsic)}</td></tr>`+
+      `<tr><td style="color:var(--muted)">Delta</td><td>${rc(c.delta,3)}</td><td>${rc(p.delta,3)}</td></tr>`+
+      `<tr><td style="color:var(--muted)">Gamma</td><td>${rc(c.gamma,4)}</td><td>${rc(p.gamma,4)}</td></tr>`+
+      `<tr><td style="color:var(--muted)">Theta</td><td>${rc(c.theta)}</td><td>${rc(p.theta)}</td></tr>`+
+      `<tr><td style="color:var(--muted)">Vega</td><td>${rc(c.vega)}</td><td>${rc(p.vega)}</td></tr>`+
+      `</table>`;
+    tip.style.display="block";
+    tip.style.width="200px";
+    tip.style.left = Math.min(Math.max(4, px+14), chart.clientWidth-210)+"px";
+    tip.style.top = Math.min(clientY-r.top+14, chart.clientHeight-tip.offsetHeight-4)+"px";
+  }
+  function hideStrikeCard() {
+    $("tooltip").style.display="none";
+    if (hoverStrike !== null) { hoverStrike = null; drawChart(); }
+  }
+  chart.addEventListener("mousemove", e => showStrikeCard(e.clientX, e.clientY));
+  chart.addEventListener("mouseleave", hideStrikeCard);
+  chart.addEventListener("touchstart", e => { if (e.touches[0]) showStrikeCard(e.touches[0].clientX, e.touches[0].clientY); }, {passive:true});
+  chart.addEventListener("touchmove", e => { if (e.touches[0]) { e.preventDefault(); showStrikeCard(e.touches[0].clientX, e.touches[0].clientY); } }, {passive:false});
+  chart.addEventListener("touchend", hideStrikeCard);
+
+  // value display toggle: extrinsic only / intrinsic + extrinsic
+  $("valueToggle").addEventListener("click", e => {
+    const b = e.target.closest("button[data-vm]");
+    if (!b) return;
+    [...$("valueToggle").children].forEach(x => x.classList.toggle("active", x === b));
+    document.querySelector('.legend .dim').textContent = b.dataset.vm === 'extr'
+      ? 'Extrinsic (time value) only · CE ITM below spot, PE ITM above spot'
+      : 'Intrinsic (solid) + extrinsic (light) = price · CE ITM below spot, PE ITM above spot';
+    drawChart();
+  });
+
+  // mode toggle: graph only / option chain only
+  $("modeToggle").addEventListener("click", e => {
+    const b = e.target.closest("button[data-mode]");
+    if (!b) return;
+    const mode = b.dataset.mode;
+    document.body.classList.toggle("graph-mode", mode === "graph");
+    document.body.classList.toggle("chain-mode", mode === "chain");
+    [...$("modeToggle").children].forEach(x => x.classList.toggle("active", x === b));
+    if (mode === "graph") requestAnimationFrame(drawChart); // canvas was hidden
+  });
+
+  ["iv","skew","dteD","dteT","r","q","strikeN"].forEach(id => $(id).addEventListener("input", compute));
+  window.addEventListener("resize", drawChart);
+  compute();
+})();
+</script>
+</body>
+</html>
